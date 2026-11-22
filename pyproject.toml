@@ -16,7 +16,7 @@ dependencies = [
     "vtk>=9.1",
     "pyvista>=0.40",
     "meshpy>=2025.1",
-    "meshlib>=2025.1",
+    "meshlib>=3.0",
 ]
 
 [project.optional-dependencies]
