@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "uct2fe"
+version = "0.1.0"
+description = "Convert µCT volumes (NRRD) into Abaqus tetrahedral finite element models with density-based materials"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Edoardo Borgiani" }]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.8",
+    "SimpleITK>=2.2",
+    "vtk>=9.1",
+    "pyvista>=0.40",
+    "meshpy>=2025.1",
+    "meshlib>=2025.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pyinstaller>=6"]
+
+[project.scripts]
+uct2fe = "uct2fe.cli:main"
+
+[project.gui-scripts]
+uct2fe-gui = "uct2fe.gui:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+uct2fe = ["templates/*.txt"]
