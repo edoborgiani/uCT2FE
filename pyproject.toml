@@ -12,15 +12,14 @@ authors = [{ name = "Edoardo Borgiani" }]
 dependencies = [
     "numpy>=1.24",
     "scipy>=1.8",
-    "SimpleITK>=2.2",
-    "vtk>=9.1",
-    "pyvista>=0.40",
+    "pynrrd>=1.0",
     "meshpy>=2025.1",
     "meshlib>=3.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pyinstaller>=6"]
+# pyvista is only used by the tests, to check that the .vtk output reads in VTK.
+dev = ["pytest", "pyinstaller>=6", "pyvista>=0.40"]
 
 [project.scripts]
 uct2fe = "uct2fe.cli:main"

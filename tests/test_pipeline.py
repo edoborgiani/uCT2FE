@@ -1,8 +1,8 @@
 """End-to-end run on a small synthetic, slightly tilted cylinder."""
 
+import nrrd
 import numpy as np
 import pytest
-import SimpleITK as sitk
 
 from uct2fe import Config, run
 
@@ -12,9 +12,9 @@ def make_volume(path, shape=(60, 32, 32)):
     cy = 16 + 0.05 * (z - 30)  # small tilt so alignment has something to do
     r = np.sqrt((y - cy) ** 2 + (x - 16) ** 2)
     vol = np.where((r < 8) & (z > 4) & (z < 56), 20000 + 30 * z, 1000).astype(np.uint16)
-    img = sitk.GetImageFromArray(vol)
-    img.SetSpacing((0.02, 0.02, 0.02))
-    sitk.WriteImage(img, str(path))
+    header = {"space": "left-posterior-superior", "space directions": np.eye(3) * 0.02,
+              "space origin": np.zeros(3)}
+    nrrd.write(str(path), vol, header, index_order="C")
 
 
 @pytest.mark.parametrize("rotation,blocks,units", [(False, 0, "voxel"), (True, 3, "mm")])
@@ -33,11 +33,12 @@ def test_end_to_end(tmp_path, rotation, blocks, units):
     text = res.outputs["inp"].read_text()
     assert text.count("*Material") == res.n_materials
     assert text.count("*Solid Section") == res.n_materials
+    pv = pytest.importorskip("pyvista")
+    grid = pv.read(str(res.outputs["vtk"]))
+    assert grid.n_cells == res.n_elements and grid.n_points == res.n_nodes
+    assert set(grid.cell_data.keys()) == {"HU (-)", "Density (g/cm3)", "YM (MPa)"}
     if blocks:
-        import pyvista as pv
-
-        ym = pv.read(str(res.outputs["vtk"])).cell_data["YM (MPa)"]
-        assert (ym == cfg.support_modulus).sum() > 0
+        assert (grid.cell_data["YM (MPa)"] == cfg.support_modulus).sum() > 0
 
     # node coordinates: voxel units fit the downsampled grid; mm units are ~0.04 mm/voxel
     nodes = text.split("*Node\n")[1].split("*Element")[0].strip().splitlines()

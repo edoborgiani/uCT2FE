@@ -57,7 +57,9 @@ python -m venv .venv
 powershell -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 ```
 
-This produces `dist\uCT2FE\`, which holds `uCT2FE.exe` and `uCT2FE-cli.exe`, and a zip of that folder, `dist\uCT2FE-windows.zip`. The folder is about 700 MB because it bundles VTK.
+This produces `dist\uCT2FE\`, which holds `uCT2FE.exe` and `uCT2FE-cli.exe`, and a zip of that folder, `dist\uCT2FE-windows.zip`. The folder is about 260 MB (about 105 MB zipped), mostly MeshLib, SciPy and NumPy.
+
+The app does not bundle VTK or SimpleITK. Reading, rotation and downsampling reproduce SimpleITK's results (rotation bit-identical; downsampling differs by 1 intensity unit in ~0.01 % of voxels after rotation). The surface smoothing matches VTK's `vtkSmoothPolyData` to about 0.002 voxel. On a 373×557×599 µCT volume, the final model differs from the SimpleITK/VTK version by less than 0.02 % in node count, element count, mesh volume and volume-weighted E.
 
 The GitHub Actions workflow (`.github/workflows/build.yml`) does the same on a clean Windows machine:
 

@@ -6,14 +6,16 @@
 from PyInstaller.utils.hooks import collect_all
 
 datas, binaries, hiddenimports = [], [], []
-for pkg in ("meshlib", "meshpy", "SimpleITK", "pyvista", "vtkmodules"):
+for pkg in ("meshlib", "meshpy", "nrrd"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b
     hiddenimports += h
 datas += [("../src/uct2fe/templates", "templates")]
 
-excludes = ["matplotlib", "IPython", "jupyter", "notebook", "pytest", "PyQt5", "PySide6"]
+# vtk/pyvista/SimpleITK are no longer used by the app (pyvista is a test-only dependency).
+excludes = ["matplotlib", "IPython", "jupyter", "notebook", "pytest", "PyQt5", "PySide6",
+            "vtk", "vtkmodules", "pyvista", "SimpleITK", "PIL"]
 
 
 def analysis(script):

@@ -50,11 +50,9 @@ def run(cfg: Config, log: Log = print, progress: Optional[Callable[[float], None
     """Run the full pipeline. `log` receives text messages, `progress` a value 0..1."""
     # Heavy imports are deferred so the GUI starts quickly.
     import meshlib.mrmeshpy as mr
-    import pyvista as pv
-    import SimpleITK as sitk
     from meshpy.tet import MeshInfo, Options, build
 
-    from . import abaqus, materials, volume
+    from . import abaqus, materials, mesh, volume
 
     step = progress or (lambda _p: None)
     t0 = time.time()
@@ -68,15 +66,13 @@ def run(cfg: Config, log: Log = print, progress: Optional[Callable[[float], None
 
     # 1. Load ---------------------------------------------------------------
     stage(0.02, f"Loading {cfg.input_nrrd}")
-    image = sitk.ReadImage(str(cfg.input_nrrd))
-    in_spacing = np.array(image.GetSpacing(), dtype=float)
-    array = sitk.GetArrayFromImage(image)
+    array, in_spacing = volume.read_nrrd(cfg.input_nrrd)
     log(f"  shape (z,y,x) = {array.shape}, spacing (x,y,z) = {tuple(in_spacing)}, "
         f"range = ({array.min()}, {array.max()})")
 
     if cfg.mask_nrrd:
         log(f"  using mask {cfg.mask_nrrd}")
-        mask_arr = sitk.GetArrayFromImage(sitk.ReadImage(str(cfg.mask_nrrd))) > 0
+        mask_arr = volume.read_nrrd(cfg.mask_nrrd)[0] > 0
         if mask_arr.shape != array.shape:
             raise ValueError(f"Mask shape {mask_arr.shape} differs from volume shape {array.shape}.")
     else:
@@ -88,22 +84,20 @@ def run(cfg: Config, log: Log = print, progress: Optional[Callable[[float], None
     # 2. Alignment ----------------------------------------------------------
     if cfg.rotation:
         stage(0.10, f"Aligning specimen to {cfg.align_axis} axis")
-        array, image = volume.align_by_centroids(
-            array_t, image, cfg.roi, cfg.align_fraction, cfg.align_axis, log
+        array = volume.align_by_centroids(
+            array_t, array, cfg.roi, cfg.align_fraction, cfg.align_axis, log
         )
     else:
         array = array_t
-        image = sitk.GetImageFromArray(array)
     del array_t
-    pre_size = np.array(image.GetSize(), dtype=float)
+    pre_size = np.array(array.shape, dtype=float)  # (z, y, x)
 
     # 3. Downsample ---------------------------------------------------------
     stage(0.20, f"Downsampling by factor {cfg.downsample_factor}")
-    image = volume.downsample(image, int(cfg.downsample_factor))
-    array = sitk.GetArrayFromImage(image)
+    array = volume.downsample(array, int(cfg.downsample_factor))
     log(f"  shape (z,y,x) = {array.shape}")
     # Physical size of one downsampled voxel along array axes (z, y, x).
-    voxel_mm = (in_spacing * pre_size / np.array(image.GetSize()))[::-1]
+    voxel_mm = in_spacing[::-1] * pre_size / np.array(array.shape)
 
     # 4. Mask ---------------------------------------------------------------
     stage(0.25, "Building and cleaning mask")
@@ -123,21 +117,19 @@ def run(cfg: Config, log: Log = print, progress: Optional[Callable[[float], None
     stage(0.30, "Extracting surface")
     surface = mask_to_surface(mask > 0)
     stl_path = base.parent / f"{base.name}_TETmesh.stl"
-    mr.saveMesh(surface, str(stl_path))
-    surface = pv.read(str(stl_path))
-    if not cfg.save_stl:
-        stl_path.unlink()
-    else:
+    if cfg.save_stl:
+        mr.saveMesh(surface, str(stl_path))
         res.outputs["stl"] = stl_path
-    if cfg.smoothing_iterations > 0:
-        surface = surface.smooth(n_iter=int(cfg.smoothing_iterations))
-    log(f"  surface: {surface.n_points} points, {surface.n_cells} triangles")
+    surf_pts, surf_tris = mesh.surface_arrays(surface)
+    del surface
+    surf_pts = mesh.smooth_laplacian(surf_pts, surf_tris, int(cfg.smoothing_iterations))
+    log(f"  surface: {len(surf_pts)} points, {len(surf_tris)} triangles")
 
     # 6. Tetrahedralisation -------------------------------------------------
     stage(0.40, f"Tetrahedral meshing (TetGen options '{cfg.tetgen_options}')")
     info = MeshInfo()
-    info.set_points(np.asarray(surface.points))
-    info.set_facets(surface.faces.reshape(-1, 4)[:, 1:].tolist())
+    info.set_points(surf_pts)
+    info.set_facets(surf_tris.tolist())
     tet = build(info, options=Options(cfg.tetgen_options))
     points = np.asarray(tet.points, dtype=float)
     elements = np.asarray(tet.elements, dtype=np.int64)
@@ -156,13 +148,9 @@ def run(cfg: Config, log: Log = print, progress: Optional[Callable[[float], None
         log(f"  scaling coordinates to mm (voxel size z,y,x = {np.round(voxel_mm, 6)})")
 
     if cfg.save_vtk:
-        cells = np.hstack([np.full((len(elements), 1), 4), elements]).ravel()
-        ug = pv.UnstructuredGrid(cells, np.full(len(elements), pv.CellType.TETRA, np.uint8), out_points)
-        ug.cell_data["HU (-)"] = hu
-        ug.cell_data["Density (g/cm3)"] = density
-        ug.cell_data["YM (MPa)"] = modulus
         vtk_path = base.parent / f"{base.name}_TETmesh_rot.vtk"
-        ug.save(str(vtk_path))
+        mesh.write_vtk_tets(vtk_path, out_points, elements,
+                            {"HU (-)": hu, "Density (g/cm3)": density, "YM (MPa)": modulus})
         res.outputs["vtk"] = vtk_path
 
     # 8. Binning + export ---------------------------------------------------
