@@ -7,7 +7,7 @@ import sys
 import threading
 import traceback
 from pathlib import Path
-from tkinter import BooleanVar, StringVar, Tk, filedialog, messagebox, ttk
+from tkinter import BooleanVar, StringVar, Text, Tk, filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from . import __version__
@@ -26,7 +26,7 @@ TABS = {
         ("input_nrrd", "µCT volume (.nrrd)", "open", "NRRD|*.nrrd", "Required input volume."),
         ("mask_nrrd", "Segmentation mask (optional)", "open", "NRRD|*.nrrd",
          "Leave empty to segment with the iso value."),
-        ("output_dir", "Output folder (optional)", "dir", None, "Empty = folder of the input."),
+        ("output_dir", "Output folder", "dir", None, "Relative = inside the input's folder. Empty = input folder."),
         ("output_name", "Output base name (optional)", "str", None, "Empty = input file name."),
     ],
     "Segmentation": [
@@ -47,10 +47,10 @@ TABS = {
         ("tetgen_options", "TetGen options", "str", None, "e.g. pq1.2a1.0"),
     ],
     "Material law": [
-        ("density_a", "ρ = a·HU² + b·HU   →  a", "float", None, ""),
-        ("density_b", "b", "float", None, ""),
-        ("modulus_c", "E = c·ρ^n   →  c", "float", None, ""),
-        ("modulus_exp", "n", "float", None, ""),
+        ("density_a", "Density coefficient a", "float", None, "ρ = a·HU² + b·HU"),
+        ("density_b", "Density coefficient b", "float", None, ""),
+        ("modulus_c", "Modulus coefficient c", "float", None, "E = c·ρⁿ"),
+        ("modulus_exp", "Modulus exponent n", "float", None, ""),
         ("poisson_ratio", "Poisson's ratio", "float", None, ""),
         ("support_hu", "Support block HU", "float", None, ""),
         ("support_density", "Support block density (g/cm³)", "float", None, ""),
@@ -89,6 +89,8 @@ class App:
             nb.add(frame, text=tab)
             for row, item in enumerate(items):
                 self._add_field(frame, row, *item)
+            if tab == "Material law":
+                self._add_formula_panel(frame, len(items))
 
         bar = ttk.Frame(top, padding=(0, 8))
         bar.pack(fill="x")
@@ -105,6 +107,7 @@ class App:
         self.log_box.pack(fill="both", expand=True, pady=(6, 0))
 
         self.set_config(Config())
+        self._update_formula()
         root.after(100, self._poll)
 
     # ---------------------------------------------------------------- fields
@@ -126,6 +129,84 @@ class App:
         if tip:
             ttk.Label(parent, text=tip, foreground="gray").grid(row=row, column=3, sticky="w", padx=(8, 0))
         self.vars[key] = (var, kind)
+
+    # ------------------------------------------------------- formula panel
+    def _add_formula_panel(self, parent, row):
+        """Typeset material law with the current coefficients, plus a worked example."""
+        box = ttk.LabelFrame(parent, text="Material law with current values", padding=8)
+        box.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(12, 0))
+        bg = ttk.Style().lookup("TFrame", "background") or "SystemButtonFace"
+        self.formula = Text(box, height=3, width=60, relief="flat", bg=bg, font=("Cambria", 13),
+                            wrap="none", cursor="arrow")
+        self.formula.tag_configure("var", font=("Cambria", 13, "italic"))
+        self.formula.tag_configure("sup", font=("Cambria", 9), offset=7)
+        self.formula.tag_configure("unit", font=("Cambria", 11), foreground="gray")
+        self.formula.pack(fill="x")
+
+        ex = ttk.Frame(box)
+        ex.pack(fill="x", pady=(6, 0))
+        ttk.Label(ex, text="Example: HU =").pack(side="left")
+        self.example_hu = StringVar(value="23103")
+        ttk.Entry(ex, textvariable=self.example_hu, width=10).pack(side="left", padx=4)
+        self.example_out = ttk.Label(ex, text="")
+        self.example_out.pack(side="left", padx=(6, 0))
+
+        self.example_hu.trace_add("write", lambda *_: self._update_formula())
+        for key in ("density_a", "density_b", "modulus_c", "modulus_exp", "poisson_ratio"):
+            self.vars[key][0].trace_add("write", lambda *_: self._update_formula())
+
+    @staticmethod
+    def _num(x: float):
+        """Number as text segments, using a·10ⁿ notation for very large/small values."""
+        if x == 0 or 1e-3 <= abs(x) < 1e5:
+            return [(f"{x:g}", "")]
+        mant, exp = f"{x:.3e}".split("e")
+        mant = mant.rstrip("0").rstrip(".")
+        sup = (str(int(exp)).replace("-", "−"), "sup")
+        return [("10", ""), sup] if mant == "1" else [(f"{mant}·10", ""), sup]
+
+    def _term(self, coef: float, first: bool):
+        """Signed coefficient segments: '−3·10⁻⁶' / ' + 2' / '2' when first."""
+        segs = self._num(abs(coef))
+        if coef < 0:
+            return [(" − " if not first else "−", "")] + segs
+        return ([] if first else [(" + ", "")]) + segs
+
+    def _update_formula(self):
+        if not hasattr(self, "formula"):
+            return
+        try:
+            a, b, c, n, nu = (float(self.vars[k][0].get()) for k in
+                              ("density_a", "density_b", "modulus_c", "modulus_exp", "poisson_ratio"))
+        except ValueError:
+            a = None
+        lines = []
+        if a is None:
+            lines.append([("Enter numeric coefficients to see the law.", "unit")])
+        else:
+            hu = [("HU", "var")]
+            lines.append([("ρ", "var"), (" = ", "")] + self._term(a, True) + [(" · ", "")] + hu
+                         + [("2", "sup")] + self._term(b, False) + [(" · ", "")] + hu
+                         + [("      [g/cm³]", "unit")])
+            lines.append([("E", "var"), (" = ", "")] + self._num(c) + [(" · ", ""), ("ρ", "var"),
+                         (f"{n:g}", "sup"), ("      [MPa]", "unit")])
+            lines.append([("ν", "var"), (" = ", ""), (f"{nu:g}", "")])
+        self.formula.configure(state="normal")
+        self.formula.delete("1.0", "end")
+        for i, segs in enumerate(lines):
+            for text, tag in segs:
+                self.formula.insert("end", text, tag or ())
+            if i < len(lines) - 1:
+                self.formula.insert("end", "\n")
+        self.formula.configure(state="disabled")
+
+        try:
+            x = float(self.example_hu.get())
+            rho = a * x * x + b * x
+            e = c * rho ** n if rho > 0 else 0.0
+            self.example_out.configure(text=f"→   ρ = {rho:.4g} g/cm³,   E = {e:.4g} MPa")
+        except (TypeError, ValueError, OverflowError):
+            self.example_out.configure(text="")
 
     def _browse(self, var, kind, opts):
         if kind == "dir":

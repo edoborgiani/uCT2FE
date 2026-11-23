@@ -40,7 +40,7 @@ jobs:
           .\dist\uCT2FE\uCT2FE-cli.exe init smoke\c.json --input smoke\synth.nrrd
           .\dist\uCT2FE\uCT2FE-cli.exe run smoke\c.json --set iso_value=10000 --set size_blocks=3
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          if (-not (Test-Path smoke\synth_TETmesh_binned_E.inp)) { throw "no .inp produced" }
+          if (-not (Test-Path smoke\output\synth_TETmesh_binned_E.inp)) { throw "no .inp produced" }
 
       - name: Zip
         shell: pwsh

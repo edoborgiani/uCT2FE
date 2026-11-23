@@ -1,7 +1,7 @@
 {
   "input_nrrd": "microCT_volume_preview.nrrd",
   "mask_nrrd": null,
-  "output_dir": null,
+  "output_dir": "output",
   "output_name": null,
   "iso_value": 23103,
   "downsample_factor": 2,

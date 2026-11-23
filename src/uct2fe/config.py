@@ -18,8 +18,9 @@ class Config:
     """µCT volume (NRRD). Required."""
     mask_nrrd: Optional[str] = None
     """Optional segmentation mask (NRRD, >0 = bone). If empty, `iso_value` is used."""
-    output_dir: Optional[str] = None
-    """Folder for results. Empty -> same folder as the input volume."""
+    output_dir: Optional[str] = "output"
+    """Folder for results. A relative path is taken inside the input volume's
+    folder (default: <input folder>/output). Empty -> the input folder itself."""
     output_name: Optional[str] = None
     """Base name for output files. Empty -> input file stem."""
 

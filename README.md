@@ -72,7 +72,8 @@ The GitHub Actions workflow (`.github/workflows/build.yml`) does the same on a c
 | --- | --- | --- |
 | `input_nrrd` | – | µCT volume (required) |
 | `mask_nrrd` | none | Segmentation mask (>0 = bone, same size as the volume). If empty, `iso_value` is used. |
-| `output_dir` / `output_name` | input folder / input name | Where to write results |
+| `output_dir` | `output` | Results folder. A relative path is created inside the input volume's folder; empty = the input folder itself. |
+| `output_name` | input name | Base name of the output files |
 | `iso_value` | 23103 | Intensity threshold, used when there is no mask |
 | `downsample_factor` | 2 | Integer ≥ 1. Higher values give a coarser mesh and a faster run. |
 | `island_min_voxels` | 30 | Components smaller than this many downsampled voxels are removed |

@@ -40,7 +40,7 @@ def mask_to_surface(mask: np.ndarray):
 
 def _output_base(cfg: Config) -> Path:
     inp = Path(cfg.input_nrrd)
-    out_dir = Path(cfg.output_dir) if cfg.output_dir else inp.parent
+    out_dir = inp.parent / cfg.output_dir if cfg.output_dir else inp.parent  # absolute paths override
     out_dir.mkdir(parents=True, exist_ok=True)
     name = cfg.output_name or inp.name.split(".")[0]
     return out_dir / name
